@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carnet de coaching</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f7f2e8;--card:#fffdf8;--sand:#e8dcc4;--blue:#3f5f7f;--pale:#dce7f0;--ink:#2e3d4f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1c2128;--card:#262d36;--sand:#4a4335;--blue:#9dbbd8;--pale:#2f4051;--ink:#eee8dc;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1c2128;--card:#262d36;--sand:#4a4335;--blue:#9dbbd8;--pale:#2f4051;--ink:#eee8dc;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+main{max-width:760px;margin:auto}h1,h2{color:var(--blue);margin:8px 0}
+nav{display:flex;justify-content:space-between;align-items:center}
+button,select,textarea,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sand);border-radius:8px;padding:8px}
+.g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.g b{text-align:center;color:var(--blue);font-size:12px}
+.d{min-height:64px;padding:4px;text-align:left;overflow:hidden;font-size:11px}.d.we{background:var(--pale)}.d.ok{background:var(--sand)}.d.sel{outline:3px solid var(--blue)}
+section{background:var(--card);border-radius:12px;padding:14px;margin-top:14px}
+label{display:block;margin-top:10px;font-weight:600}textarea,select{width:100%;font-weight:400}textarea{min-height:64px}
+img{max-width:100%;border-radius:8px;margin-top:8px}#st{font-size:13px;min-height:18px}
+</style></head><body><main>
+<h1>Carnet de coaching</h1><div id="st">Connexion…</div>
+<nav><button id="prev">‹</button><h2 id="month"></h2><button id="next">›</button></nav>
+<div class="g" id="cal"></div>
+<section><h2 id="title"></h2><fieldset id="form" disabled style="border:0;padding:0;margin:0">
+<label>Séance prévue<textarea data-k="plan"></textarea></label>
+<label><input type="checkbox" data-k="done"> Séance réalisée</label>
+<label>RPE (effort ressenti)<select data-k="rpe"></select></label>
+<label>Sensations<textarea data-k="feel"></textarea></label>
+<label id="upl">Capture des allures<br><input type="file" id="file" accept="image/*"></label>
+<a id="link" target="_blank" hidden><img id="shot" alt="Capture des allures"></a>
+<label>Retour de la coach<textarea data-k="coach"></textarea></label>
+</fieldset></section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_SB='https://rlpdencjpdywohkumdwp.supabase.co',KEY='sb_publishable_GIjCqgsMYqNzCcbw4vVFTQ_no7GDRjb';
+const code=location.hash.slice(1),db=supabase.createClient(URL_SB,KEY,{global:{headers:{'x-code':code}}});
+const $=id=>document.getElementById(id),F=[...document.querySelectorAll('[data-k]')];
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let data={},sel='2027-01-01',view=new Date(2027,0,1),pending=0,queue=Promise.resolve();
+const sc=document.querySelector('[data-k=rpe]');
+['—','1 · Très facile','2 · Très facile','3 · Facile','4 · Facile','5 · Modéré','6 · Modéré','7 · Difficile','8 · Difficile','9 · Très difficile','10 · Maximal'].forEach((t,i)=>sc.add(new Option(t,i||'')));
+function draw(){
+ const y=view.getFullYear(),m=view.getMonth(),c=$('cal');c.textContent='';
+ $('month').textContent=view.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+ ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].forEach(t=>{const b=document.createElement('b');b.textContent=t;c.append(b)});
+ for(let i=(view.getDay()+6)%7;i--;)c.append(document.createElement('span'));
+ for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+  const day=new Date(y,m,n),k=iso(day),v=data[k]||{},b=document.createElement('button');
+  b.className='d'+(day.getDay()%6?'':' we')+(v.done?' ok':'')+(k===sel?' sel':'');
+  b.textContent=n+(v.done?' ✅':'')+(v.plan?' '+v.plan.slice(0,30):'');
+  b.onclick=()=>{document.activeElement.blur();sel=k;draw()};c.append(b)}
+ fill();
+}
+function fill(){
+ const v=data[sel]||{};
+ $('title').textContent=new Date(sel+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+ F.forEach(e=>{if(e===document.activeElement&&e.dataset.day===sel)return;e.dataset.day=sel;
+  if(e.type==='checkbox')e.checked=!!v.done;else e.value=v[e.dataset.k]??''});
+ $('link').hidden=!v.shot;
+ if(v.shot){const u=db.storage.from('captures').getPublicUrl(v.shot).data.publicUrl;if($('shot').getAttribute('src')!==u)$('link').href=$('shot').src=u}
+}
+function save(day,patch){
+ data[day]={...data[day],...patch};draw();$('st').textContent='Enregistrement…';pending++;
+ queue=queue.then(async()=>{const {error}=await db.from('seances').upsert({jour:day,...patch});
+  if(error)throw error;$('st').textContent='Enregistré ✓'})
+ .catch(()=>{$('st').textContent='Non enregistré : vérifiez la connexion et le lien.'}).finally(()=>pending--);
+}
+F.forEach(e=>e.onchange=()=>save(e.dataset.day,{[e.dataset.k]:e.type==='checkbox'?e.checked:e.value}));
+$('file').onchange=async e=>{const f=e.target.files[0],day=sel;if(!f)return;
+ $('st').textContent='Envoi de la capture…';
+ const path=code+'/'+day+'-'+Date.now()+'.'+f.name.split('.').pop().toLowerCase();
+ const {error}=await db.storage.from('captures').upload(path,f);
+ if(error)$('st').textContent='Envoi impossible (image de 5 Mo maximum).';else save(day,{shot:path});
+ e.target.value=''};
+$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
+$('next').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
+draw();
+async function load(){
+ if(pending)return;
+ const {data:rows,error}=await db.from('seances').select('*');
+ if(error){$('st').textContent='Lecture impossible : vérifiez Supabase.';return}
+ if(!rows.length&&!Object.keys(data).length)$('st').textContent='Carnet vide, prêt à remplir.';else $('st').textContent='À jour ✓';
+ if(pending)return;
+ data=Object.fromEntries(rows.map(r=>[r.jour,r]));$('form').disabled=false;draw();
+}
+if(!code)$('st').textContent='Lien incomplet : utilisez le lien qui contient #.';
+else{load();setInterval(load,10000);addEventListener('focus',load)}
+</script></body></html>
