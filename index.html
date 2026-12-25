@@ -26,6 +26,7 @@ img{max-width:100%;border-radius:8px;margin-top:8px}#st{font-size:13px;min-heigh
 <label>Sensations<textarea data-k="feel"></textarea></label>
 <label id="upl">Capture des allures<br><input type="file" id="file" accept="image/*"></label>
 <a id="link" target="_blank" hidden><img id="shot" alt="Capture des allures"></a>
+<button type="button" id="del" hidden>🗑 Supprimer la capture</button>
 <label>Retour de la coach<textarea data-k="coach"></textarea></label>
 </fieldset></section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -54,7 +55,7 @@ function fill(){
  $('title').textContent=new Date(sel+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
  F.forEach(e=>{if(e===document.activeElement&&e.dataset.day===sel)return;e.dataset.day=sel;
   if(e.type==='checkbox')e.checked=!!v.done;else e.value=v[e.dataset.k]??''});
- $('link').hidden=!v.shot;
+ $('link').hidden=$('del').hidden=!v.shot;
  if(v.shot){const u=db.storage.from('captures').getPublicUrl(v.shot).data.publicUrl;if($('shot').getAttribute('src')!==u)$('link').href=$('shot').src=u}
 }
 function save(day,patch){
@@ -70,6 +71,7 @@ $('file').onchange=async e=>{const f=e.target.files[0],day=sel;if(!f)return;
  const {error}=await db.storage.from('captures').upload(path,f);
  if(error)$('st').textContent='Envoi impossible (image de 5 Mo maximum).';else save(day,{shot:path});
  e.target.value=''};
+$('del').onclick=()=>{if(confirm('Retirer cette capture ?'))save(sel,{shot:null})};
 $('prev').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
 $('next').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
 draw();
