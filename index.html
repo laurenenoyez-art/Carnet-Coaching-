@@ -24,9 +24,8 @@ img{max-width:100%;border-radius:8px;margin-top:8px}#st{font-size:13px;min-heigh
 <label><input type="checkbox" data-k="done"> Séance réalisée</label>
 <label>RPE (effort ressenti)<select data-k="rpe"></select></label>
 <label>Sensations<textarea data-k="feel"></textarea></label>
-<label id="upl">Capture des allures<br><input type="file" id="file" accept="image/*"></label>
-<a id="link" target="_blank" hidden><img id="shot" alt="Capture des allures"></a>
-<button type="button" id="del" hidden>🗑 Supprimer la capture</button>
+<label id="upl">Captures des allures<br><input type="file" id="file" accept="image/*" multiple></label>
+<div id="shots"></div>
 <label>Retour de la coach<textarea data-k="coach"></textarea></label>
 </fieldset></section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -55,9 +54,17 @@ function fill(){
  $('title').textContent=new Date(sel+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
  F.forEach(e=>{if(e===document.activeElement&&e.dataset.day===sel)return;e.dataset.day=sel;
   if(e.type==='checkbox')e.checked=!!v.done;else e.value=v[e.dataset.k]??''});
- $('link').hidden=$('del').hidden=!v.shot;
- if(v.shot){const u=db.storage.from('captures').getPublicUrl(v.shot).data.publicUrl;if($('shot').getAttribute('src')!==u)$('link').href=$('shot').src=u}
+ const box=$('shots'),key=sel+'|'+(v.shot||'');
+ if(box.dataset.key===key)return;
+ box.dataset.key=key;box.textContent='';
+ list(sel).forEach(p=>{
+  const d=document.createElement('div'),a=document.createElement('a'),i=document.createElement('img'),x=document.createElement('button');
+  a.href=i.src=db.storage.from('captures').getPublicUrl(p).data.publicUrl;a.target='_blank';i.alt='Capture des allures';a.append(i);
+  x.type='button';x.textContent='🗑 Supprimer';const day=sel;
+  x.onclick=()=>{if(confirm('Retirer cette capture ?'))save(day,{shot:list(day).filter(q=>q!==p).join(',')||null})};
+  d.append(a,x);box.append(d)});
 }
+const list=day=>(data[day]?.shot||'').split(',').filter(Boolean);
 function save(day,patch){
  data[day]={...data[day],...patch};draw();$('st').textContent='Enregistrement…';pending++;
  queue=queue.then(async()=>{const {error}=await db.from('seances').upsert({jour:day,...patch});
@@ -65,13 +72,15 @@ function save(day,patch){
  .catch(()=>{$('st').textContent='Non enregistré : vérifiez la connexion et le lien.'}).finally(()=>pending--);
 }
 F.forEach(e=>e.onchange=()=>save(e.dataset.day,{[e.dataset.k]:e.type==='checkbox'?e.checked:e.value}));
-$('file').onchange=async e=>{const f=e.target.files[0],day=sel;if(!f)return;
- $('st').textContent='Envoi de la capture…';
- const path=code+'/'+day+'-'+Date.now()+'.'+f.name.split('.').pop().toLowerCase();
- const {error}=await db.storage.from('captures').upload(path,f);
- if(error)$('st').textContent='Envoi impossible (image de 5 Mo maximum).';else save(day,{shot:path});
+$('file').onchange=async e=>{const files=[...e.target.files],day=sel;if(!files.length)return;
+ let fails=0;const added=[];$('st').textContent='Envoi des captures…';
+ for(const f of files){
+  const path=code+'/'+day+'-'+Date.now()+'-'+added.length+'.'+f.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'');
+  const {error}=await db.storage.from('captures').upload(path,f);
+  if(error)fails++;else added.push(path)}
+ if(added.length)save(day,{shot:[...list(day),...added].join(',')});
+ if(fails)alert(fails+' image(s) non envoyée(s) (5 Mo maximum par image).');
  e.target.value=''};
-$('del').onclick=()=>{if(confirm('Retirer cette capture ?'))save(sel,{shot:null})};
 $('prev').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
 $('next').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
 draw();
